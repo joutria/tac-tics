@@ -1,39 +1,44 @@
-/* Which rock and tree pictures the board shows. Each region has its own set (tools/scenery-art.py draws them): the
-   town's green woods with the odd autumn tree, the frozen reservoir's snowy pines and stones, the Sap Hollow's
-   sickly and Sap-purple growth, the mines' veined rock and Sap crystals. Each rock or tree picks one by where it stands (sceneryLook), so a map looks the
+/* Which rock and tree pictures the board shows. Each region has its own set, cut from the Ninja Adventure tilesets
+   (CC0) by tools/pack-art.py: the town's green woods and grey and brown rocks, the frozen reservoir's snowy trees and
+   stones, the Sap Hollow's mossy and dead trees, the mines' gem-studded rock and Sap crystals. Each rock or tree picks one by where it stands (sceneryLook), so a map looks the
    same every time; a rock keeps its picture when it rolls. Rocks come in three sizes, each with its own pictures. */
 import { rockSizeOf, sceneryLook, type Pos, type RockSize, type Tile } from "../engine/grid";
+import { FOOT, PACK_ROCKS, PACK_TREES } from "./pack-art";
 
 export type Biome = "town" | "frost" | "hollow" | "mine";
 
 /** A picture and the pixel (at 1x) that sits on the tile's centre. */
 interface Look { key: string; ax: number; ay: number }
 
-const rocks = (biome: string, n: number, size: RockSize): Look[] => Array.from({ length: n }, (_, i) => ({ key: `rock-${biome}-${i}-${size}`, ax: 14, ay: 22 }));
-const trees = (biome: string, n: number): Look[] => Array.from({ length: n }, (_, i) => ({ key: `tree-${biome}-${i}`, ax: 20, ay: 36 }));
+const look = (key: string): Look => { const [ax, ay] = FOOT[key] ?? [8, 14]; return { key, ax, ay }; };
 
-/** The Ninja Adventure pack's own rock and tree stay in the town's mix. */
+/** The Ninja Adventure pack's own rock and tree (the first ones the board had) stay in the town's mix. */
 const PACK_ROCK: Look = { key: "obj-rock", ax: 9, ay: 15 };
 const PACK_TREE: Look = { key: "obj-tree", ax: 16, ay: 28 };
 
 /** Rock pictures by region and size (small stone, medium rock, big boulder: grid.ts RockSize). */
-const bySize = (biome: string, n: number, extra: Partial<Record<RockSize, Look[]>> = {}): Record<RockSize, Look[]> =>
-  ({ s: [...(extra.s ?? []), ...rocks(biome, n, "s")], m: [...(extra.m ?? []), ...rocks(biome, n, "m")], l: [...(extra.l ?? []), ...rocks(biome, n, "l")] });
+const bySize = (biome: Biome, extra: Partial<Record<RockSize, Look[]>> = {}): Record<RockSize, Look[]> => {
+  const r = PACK_ROCKS[biome]!;
+  return { s: [...(extra.s ?? []), ...r.s.map(look)], m: [...(extra.m ?? []), ...r.m.map(look)], l: [...(extra.l ?? []), ...r.l.map(look)] };
+};
 export const ROCKS: Record<Biome, Record<RockSize, Look[]>> = {
-  town: bySize("town", 5, { m: [PACK_ROCK] }),
-  frost: bySize("frost", 5),
-  hollow: bySize("hollow", 4),
-  mine: bySize("mine", 5),
+  town: bySize("town", { m: [PACK_ROCK] }),
+  frost: bySize("frost"),
+  hollow: bySize("hollow"),
+  mine: bySize("mine"),
 };
 export const TREES: Record<Biome, Look[]> = {
-  town: [PACK_TREE, PACK_TREE, ...trees("town", 7)],
-  frost: trees("frost", 5),
-  hollow: trees("hollow", 4),
-  mine: trees("mine", 4),
+  town: [PACK_TREE, PACK_TREE, ...PACK_TREES.town!.map(look)],
+  frost: PACK_TREES.frost!.map(look),
+  hollow: PACK_TREES.hollow!.map(look),
+  mine: PACK_TREES.mine!.map(look),
 };
 
+/** The props cut from the same pack (crates, barrels, the gate, camp things), drawn by iso.ts. */
+export const PROP_IMAGES = Object.keys(FOOT).filter((k) => /^(obj|flat)-/.test(k));
+
 /** Every picture above, for loadImages. */
-export const SCENERY_IMAGES: string[] = [...new Set([...Object.values(ROCKS).flatMap((r) => Object.values(r)), ...Object.values(TREES)].flat().map((l) => l.key))];
+export const SCENERY_IMAGES: string[] = [...new Set([...[...Object.values(ROCKS).flatMap((r) => Object.values(r)), ...Object.values(TREES)].flat().map((l) => l.key), ...PROP_IMAGES])];
 
 /** The region a map belongs to, from its id (travel strips carry their region in theirs). */
 export function biomeOf(mapId: string): Biome {
