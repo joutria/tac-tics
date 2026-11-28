@@ -68,7 +68,8 @@ gear and rewards, and carry what you unlocked into the next run. If the hero fal
 - **Height, facing and sight matter.** High ground hits harder and reaches farther, hits from behind hurt more, rocks,
   trees and crates block line of sight, tall grass hides you.
 - **Interactive terrain.** Shove or hurl crates, barrels and boulders into foes, set oil on fire, freeze water, swim,
-  pull **levers** to open **gates** or lower **drawbridges** (foes pull them too).
+  pull **levers** to open **gates** or lower **drawbridges** (foes pull them too), and break or burn down **wooden
+  doors** that block the way and the view.
 - **A target card** (like FFTA) before every hit: damage, critical chance and HP before and after.
 - **Mercy.** Foes under 25% HP raise a white flag. Spare them for gifts and help later, or finish them. Two meters,
   **Mercy / Severity** and **Purity / Sap**, follow your choices, open twin versions of the hero's cards and decide
