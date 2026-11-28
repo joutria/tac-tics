@@ -1,6 +1,6 @@
 # Tac-tics
 
-A turn-based tactics roguelike in the world of [Evolvlings](https://github.com/joutria/Evolvlings): grid fights on isometric maps with heights and obstacles (Dofus, Final Fantasy Tactics Advance), companions with their own voices and stories (Baldur's Gate), and long runs you can save and continue at any time. Spanish and English. Free, made for friends, with co-op runs planned.
+A turn-based tactics roguelike in the world of [Evolvlings](https://github.com/joutria/Evolvlings): grid fights on isometric maps with heights and obstacles (Dofus, Final Fantasy Tactics Advance), companions with their own voices and stories (Baldur's Gate), and long runs you can save and continue at any time. Spanish and English. Free, made for friends, with co-op runs for two.
 
 Plan: [Tac-tics game plan](https://claude.ai/artifact/YNBSuzhDPRJQH7ibsvAdJw).
 
@@ -161,7 +161,7 @@ format so AI runs and real runs can be compared side by side.
 
 - **Every change is a command.** `applyCommand(state, command)` returns a new state and never changes its input.
 - **Only seeded random.** The random state lives in the battle state, so the same setup and the same commands always give the same battle.
-- **A save is the setup plus the command list.** Loading replays it, so you can quit at any moment and resume exactly. Co-op will send the same commands between the host's room and the friend who joins.
+- **A save is the setup plus the command list.** Loading replays it, so you can quit at any moment and resume exactly. Co-op sends the same commands between the host's room and the friend who joins (src/net/coop.ts): the host checks each order and passes it on, foes are planned only by the host, and a fingerprint after every command catches any drift. Rooms are a 4-letter code over a direct WebRTC link (PeerJS, src/net/peer.ts); add `?coop=local` to test with two tabs of one browser.
 - **The AI uses no randomness** and only reads the battle state, so it replays exactly too.
 - **The engine knows nothing about the isometric view.** It works on a square grid with a height per tile; only `src/render/` draws diamonds.
 

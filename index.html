@@ -572,6 +572,16 @@
   .titlePanel .thanks { margin: 0; font-size: 12px; color: var(--quiet); text-align: center; }
   .titlePanel.sure p { margin: 0; text-align: center; color: var(--quiet); }
   .titlePanel.sure .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .titlePanel.coop p { margin: 0; text-align: center; color: var(--quiet); }
+  .titlePanel.coop .status { color: var(--ink); } .titlePanel.coop .status.on { color: var(--accent); }
+  .titlePanel.coop .roomCode { text-align: center; font-size: 40px; letter-spacing: 10px; color: var(--accent); user-select: all; }
+  .titlePanel.coop label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .titlePanel.coop input { font: inherit; font-size: 22px; letter-spacing: 6px; text-transform: uppercase; text-align: center; padding: 6px; }
+  .titlePanel.coop > button { align-self: center; min-width: 180px; justify-content: center; }
+  .titlePanel.coop .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #coopWait { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 6; padding: 8px 16px; display: none; pointer-events: none; }
+  body.coopGuest.coopIdle #signs, body.coopGuest.coopIdle #runPanel, body.coopGuest.coopIdle #travelBottom, body.coopGuest #newRun, body.coopGuest #again { pointer-events: none; }
+  body.coopGuest #newRun, body.coopGuest #again { display: none !important; }
   .titleFoot { position: absolute; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 12px; padding: 0 14px;
     font-size: 11px; color: rgba(207, 198, 214, 0.6); pointer-events: none; }
   .embers { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
@@ -630,6 +640,7 @@
   <div id="alarm"></div>
   <div id="parley" class="win" role="dialog" aria-live="polite"><div class="face"></div><div class="who"></div><p></p><div class="tag"></div><span class="more">▼</span></div>
   <button id="parleySkip"></button>
+  <div id="coopWait" class="win"></div>
   <div id="overlay"><h1 id="result"></h1><p id="resultNote"></p><div id="spoils" class="win"></div><div id="mercy" class="win"></div><button id="again" class="primary"></button></div>
   <div id="travel">
     <div id="travelTop" class="bar">

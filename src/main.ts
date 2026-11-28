@@ -43,7 +43,9 @@ import { COURIER, SURVIVORS } from "./data/goals";
 import { LEVEL_CAP, xpToNext } from "./data/gear";
 import { abilityIcon, icon, iconCanvas, iconize, ICONS, iconUrl, loadPackIcons, pk, RUN_PACK, type IconId } from "./ui/icons";
 import { BUILD } from "./app/update";
-import { hideTitle, showTitle, titleBack, titleButtons, titleOpen, type TitleOptions } from "./ui/title";
+import { hideTitle, refreshTitle, showTitle, titleBack, titleButtons, titleOpen, type TitleOptions } from "./ui/title";
+import { CoopBattle, type CoopEvents, type Side, splitParty } from "./net/coop";
+import { hostLocalRoom, hostRoom, joinLocalRoom, joinRoom, localRooms, readRoomCode, type Room, type RoomStatus } from "./net/peer";
 import { record, renderStats } from "./ui/stats";
 import { logBattle, logBuy, logChoice, logNode, logRunEnd, logRunStart, logShopHeal, logShopLeave, logWear, PLAYER } from "./run/playlog";
 import { BattleSave, replay } from "./engine/save";
@@ -53,6 +55,7 @@ import {
   cellsOfUnit,
 } from "./engine/state";
 import { abilityDesc, abilityName, Lang, t, type TextKey } from "./i18n/text";
+import { SAVE_VERSION } from "./engine/save";
 import { fxSources, type Burst } from "./render/fx";
 import { SCENERY_IMAGES } from "./render/scenery";
 import { drawBattle, faceAt, faceVector, Floater, type ReachBadge, type SightLine, Images, isFlat, loadImages, mapPixelSize, Mark, Motion, motionMs, pickAt, portrait, rotate as rotateGrid, setFlat, tileCenter, TW, unrotate as unrotateGrid, View } from "./render/iso";
@@ -121,7 +124,19 @@ const animating = () => performance.now() < animUntil;
 function safeGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
 function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* private mode: play without saving */ } }
 
-const heroTurn = () => !deploy && !talk && !state.winner && activeUnit(state).team === "heroes";
+const heroTurn = () => !deploy && !talk && !state.winner && activeUnit(state).team === "heroes" && (!coop?.fighting || coop.myTurn());
+
+/* ---------- co-op (src/net/coop.ts, src/net/peer.ts) ----------
+   The host plays their own run as usual; the guest's screen mirrors it and gives orders to half the party in fights.
+   The guest's own saved run is never touched: their game only shows the host's, and reloads its own on leaving. */
+let coop: CoopBattle | null = null;
+let room: Room | null = null;
+let coopSide: Side | null = null;
+let coopStatus: RoomStatus | null = null;
+/** Set while a command that came over the link is being applied, so run() doesn't send it back. */
+let fromLink = false;
+/** Guest: the host is about to fight (placing the party, or the foes are talking). */
+let hostPlacing = false;
 
 /** Replays a save one command at a time to rebuild the turn bookkeeping (where the current turn began, where each
     of the hero's turns began), so Undo and Rewind still work after a reload. */
@@ -389,6 +404,7 @@ function renderDifficulty(panel: HTMLElement) {
 }
 
 function showMap() {
+  if (coopSide === "host" && coop?.fighting) coop.end();
   onMap = true; busy = false;
   playMusic(choosingDifficulty || journey.over ? "camp" : "map");
   journey.battle = undefined;
@@ -446,6 +462,7 @@ function confirmNewRun(): boolean {
 }
 
 function pickNode(id: number) {
+  if (coopSide === "guest") return;
   if (choosingDifficulty || !onMap || (play?.kind === "approach" && !play.finished)) return;
   if (!nextNodes(journey).some((n) => n.id === id)) return;
   const kind = journey.map.nodes[id]!.kind;
@@ -480,6 +497,7 @@ function startBattle(announce: boolean) {
   // A fresh fight (not an ambush) first lets the player place the party.
   deploy = !save.commands.length && !save.setup.ambush && !save.placed ? { zone: deployZone(save.setup), pick: HERO.id } : null;
   if (introFrom) { introZoom = { from: introFrom, at: performance.now() }; introFrom = 0; }
+  if (!deploy) coopBegin();
   persist(); refresh(); followHero();
   const rivals = journey.rivals.filter((r) => !r.settled && save.setup.units.some((u) => u.id === r.id));
   const fresh = !save.commands.length && !save.placed;
@@ -597,6 +615,7 @@ function beginFight() {
   deploy = null;
   save.placed = true;
   battleStartedAt = Date.now();
+  coopBegin();
   sfx("select");
   persist(); refresh(); followHero();
   maybeFoeTurn();
@@ -604,6 +623,7 @@ function beginFight() {
 
 /** The overlay's button after a battle: back to the map, or a new run when this one is over. */
 function afterBattleButton() {
+  if (coopSide === "guest") return; // the host moves the party on
   if (journey.over) { startRun(); return; }
   if (!journey.battle || !state.winner) return;
   const region = journey.region;
@@ -625,6 +645,111 @@ function afterBattleButton() {
   showMap();
 }
 
+/** Host: a fight is on screen and placed; the guest gets it (again, after a reload or a reconnect). */
+function coopBegin() {
+  if (coopSide !== "host" || !coop || onMap || deploy) return;
+  const lead = heroOf(journey).id;
+  const heroes = save.setup.units.filter((u) => u.team === "heroes" && !u.ward).map((u) => u.id).sort((a, b) => (a === lead ? -1 : b === lead ? 1 : 0));
+  coop.begin(save.setup, save.commands, splitParty(heroes));
+}
+
+/** What both sides do with what comes over the link. */
+function coopEvents(): CoopEvents {
+  return {
+    applied: (cmd) => { fromLink = true; try { applyLocal(cmd); } finally { fromLink = false; } refresh(); },
+    refused: (_cmd, error) => toast(error),
+    drift: () => toast(t(lang, "coopDrift")),
+    peer: (name) => {
+      if (name) { toast(t(lang, "coopJoined", { name })); if (coopSide === "host") { coop?.shareRun(journey); coopBegin(); } }
+      else roomClosed();
+      refreshTitle(); if (!onMap) refresh();
+    },
+    run: (r) => {
+      journey = r as RunState;
+      if (coop?.fighting) return;
+      // Whatever the guest's own game had on screen (a talk, placing) gives way to the host's road.
+      talk = null; deploy = null; document.body.classList.remove("talking", "deploying");
+      hostPlacing = !!journey.battle;
+      $("hint").textContent = "";
+      skipNextWalk = true; showMap(); coopWait();
+    },
+    reset: () => { hostPlacing = false; guestBattle(); },
+    ended: () => coopWait(),
+  };
+}
+
+function hostCoop() {
+  if (room) return;
+  coopSide = "host";
+  (localRooms() ? hostLocalRoom : hostRoom)((link) => {
+    coop = new CoopBattle("host", link, t(lang, "coopHostName"), coopEvents());
+    coop.shareRun(journey);
+    coopBegin();
+  }, (st) => { coopStatus = st; if (st === "closed") roomClosed(); refreshTitle(); })
+    .then((r) => { room = r; refreshTitle(); })
+    .catch((e) => { console.warn("co-op:", e); coopStatus = "failed"; coopSide = null; refreshTitle(); });
+  refreshTitle();
+}
+
+function joinCoop(code: string) {
+  if (room) return;
+  coopSide = "guest";
+  (localRooms() ? joinLocalRoom : joinRoom)(code, (st) => { coopStatus = st; if (st === "closed") roomClosed(); refreshTitle(); })
+    .then(({ link, room: r }) => {
+      room = r;
+      document.body.classList.add("coopGuest", "coopIdle");
+      coop = new CoopBattle("guest", link, t(lang, "coopGuestName"), coopEvents());
+      hideTitle();
+    })
+    .catch((e) => { console.warn("co-op:", e); coopSide = null; refreshTitle(); });
+  refreshTitle();
+}
+
+/** The other player left, or the link dropped. The host carries on alone; the guest goes back to their own run. */
+function roomClosed() {
+  if (coopSide === "host") { toast(t(lang, "coopLeft")); coop = null; return; }
+  if (coopSide === "guest") { toast(t(lang, "coopLeft"), 2600); leaveRoom(); }
+}
+
+function leaveRoom() {
+  const wasGuest = coopSide === "guest";
+  coop?.leave(); room?.close();
+  coop = null; room = null; coopSide = null; coopStatus = null;
+  document.body.classList.remove("coopGuest", "coopIdle");
+  coopWait();
+  if (wasGuest) { journey = undefined as unknown as RunState; loadOrNew(); }
+}
+
+/** Guest: the host's fight, as it stands, on screen. */
+function guestBattle() {
+  if (!coop?.setup) return;
+  document.body.classList.remove("coopIdle");
+  const node = journey?.battle?.node ?? journey?.path.at(-1) ?? 0;
+  save = { version: SAVE_VERSION, setup: coop.setup, commands: [...coop.commands], placed: true, talked: true };
+  journey = { ...journey, battle: { ...save, node } };
+  onMap = false; deploy = null; talk = null; busy = false;
+  document.body.classList.remove("talking");
+  openMap(false);
+  $("travel").style.display = "none";
+  for (const id of ["top", "bottom", "act"]) $(id).style.visibility = "";
+  playMusic(journey.map.nodes[node]?.kind === "boss" ? "boss" : "battle");
+  panX = 0; panY = 0;
+  rebuild(save.commands);
+  resetView();
+  const mine = Object.entries(coop.owners).filter(([, side]) => side === "guest").map(([id]) => state.units.find((u) => u.id === id)?.name).filter(Boolean);
+  if (mine.length) toast(t(lang, "coopYours", { names: mine.join(", ") }), 2600);
+  refresh(); followHero();
+}
+
+/** Guest: the line that says what the host is doing while the guest can't act. */
+function coopWait() {
+  const box = $("coopWait");
+  const text = coopSide !== "guest" ? "" : !coop?.fighting ? t(lang, hostPlacing ? "coopWaitAfter" : "coopWaitHost") : state.winner ? t(lang, "coopWaitAfter") : "";
+  document.body.classList.toggle("coopIdle", coopSide === "guest" && (onMap || !coop?.fighting));
+  box.textContent = text;
+  box.style.display = text ? "block" : "none";
+}
+
 function loadOrNew() {
   const text = safeGet(RUN_KEY);
   if (text) {
@@ -641,11 +766,21 @@ function loadOrNew() {
 }
 
 function persist() {
+  if (coopSide === "guest") return; // the guest's screen shows the host's run: never save it over their own
   if (!onMap && journey.battle) journey.battle = { ...save, node: journey.battle.node };
+  if (coop && onMap) coop.shareRun(journey);
   safeSet(RUN_KEY, JSON.stringify(journey));
 }
 
+/** Plays a command. In a co-op fight it goes through the host first, which sends it to both screens. */
 function run(cmd: Command): boolean {
+  if (!coop?.fighting || fromLink) return applyLocal(cmd);
+  const r = coop.play(cmd);
+  if (!r.ok) { toast(r.error === "not your unit" ? t(lang, "coopTheirTurn", { name: coop.peerName ?? "" }) : r.error); return false; }
+  return true;
+}
+
+function applyLocal(cmd: Command): boolean {
   const before = state.active, hadWinner = !!state.winner;
   const was = new Map(state.units.map((u) => [u.id, { ...u.pos }]));
   const r = applyCommand(state, cmd);
@@ -805,7 +940,7 @@ function showEvents(events: BattleEvent[], was: Map<string, Pos>) {
 }
 
 async function maybeFoeTurn() {
-  if (busy || onMap || deploy || talk) return;
+  if (busy || onMap || deploy || talk || coopSide === "guest") return;
   busy = true; pending = null; tooltip(null); refresh();
   while (!state.winner && activeUnit(state).team === "foes") {
     for (const c of planTurn(state)) {
@@ -823,7 +958,7 @@ async function maybeFoeTurn() {
 }
 
 function canUndo() {
-  if (!heroTurn() || busy || save.commands.length <= turnStart) return false;
+  if (coop?.fighting || !heroTurn() || busy || save.commands.length <= turnStart) return false;
   return save.commands.slice(turnStart).every((c) => c.t === "move");
 }
 
@@ -838,7 +973,7 @@ function undo() {
 /* ---------- rewind: back to the start of the hero's previous turn, once per battle ---------- */
 
 function rewindTarget(): number | null {
-  if (!heroTurn() || busy || (save.rewindsUsed ?? 0) >= rulesOf(journey).rewinds) return null;
+  if (coop?.fighting || !heroTurn() || busy || (save.rewindsUsed ?? 0) >= rulesOf(journey).rewinds) return null;
   return heroStarts.length >= 2 ? heroStarts[heroStarts.length - 2]! : null;
 }
 
@@ -1217,7 +1352,8 @@ function refresh() {
   const bottomH = $("bottom").getBoundingClientRect().height;
   $("hint").style.bottom = `${roomy() ? 10 : bottomH + 2}px`;
   $("act").style.bottom = `${roomy() ? 36 : bottomH + 24}px`;
-  $("hint").textContent = !mine ? t(lang, u.team === "foes" ? "foeTurn" : "hintFoe") : facePick ? t(lang, "hintFace") : pending ? t(lang, "hintConfirm") : selected ? t(lang, "hintTarget") : `${t(lang, "hintMove")} ${t(lang, "foeTip")}`;
+  $("hint").textContent = !mine && coop?.fighting && u.team === "heroes" && !state.winner && !coop.myTurn() ? t(lang, "coopTheirTurn", { name: coop.peerName ?? "" })
+    : !mine ? t(lang, u.team === "foes" ? "foeTurn" : "hintFoe") : facePick ? t(lang, "hintFace") : pending ? t(lang, "hintConfirm") : selected ? t(lang, "hintTarget") : `${t(lang, "hintMove")} ${t(lang, "foeTip")}`;
   const lost = state.winner === "foes" || state.units.some((x) => x.id === HERO.id && x.life !== "up");
   const boss = journey.battle && journey.map.nodes[journey.battle.node]!.kind === "boss";
   $("again").textContent = t(lang, lost ? "newRun" : boss ? "regionCleared" : "toMap");
@@ -1231,6 +1367,7 @@ function refresh() {
   const goalNote = state.goal && state.winner && !lost ? goalStatus(state) : "open";
   $("resultNote").textContent = [goalNote === "met" ? `✓ ${t(lang, "goalMet")}` : goalNote === "failed" ? `✗ ${t(lang, "goalFailed")}` : "", escaped ? t(lang, "escapedNote", { n: escaped }) : "", spared ? t(lang, "sparedNote", { n: spared }) : "", lost ? t(lang, "runLost") : ""].filter(Boolean).join(" ");
   renderMercy();
+  coopWait();
   document.documentElement.lang = lang;
   layout();
   showHelp();
@@ -1696,8 +1833,12 @@ function titleOptions(): TitleOptions {
   return {
     lang, saved: savedLine(), build: BUILD,
     onContinue: () => { sfx("select"); leaveTitle(); },
-    onNew: () => { sfx("select"); hideTitle(); startRun(); },
+    onNew: () => { sfx("select"); if (coopSide === "guest") leaveRoom(); hideTitle(); startRun(); },
     fillOptions,
+    coop: { side: coopSide, code: room?.code ?? null, status: coopStatus ? t(lang, `coopStatus.${coopStatus}` as TextKey) : null, connected: coopStatus === "connected" },
+    onHost: () => { sfx("select"); hostCoop(); },
+    onJoin: (text) => { const code = readRoomCode(text); if (!code) { toast(t(lang, "coopBadCode")); return; } sfx("select"); joinCoop(code); },
+    onLeaveRoom: () => { sfx("select"); leaveRoom(); refreshTitle(); },
   };
 }
 
