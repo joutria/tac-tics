@@ -94,6 +94,8 @@ export interface RunState {
   offers: Offer[];
   /** The battle being fought, if any. */
   battle?: BattleSave & { node: number };
+  /** A co-op run: the friend's player id (main.ts playerId). It continues only with that friend in the room. */
+  coopWith?: string;
   /** What the last battle gave, for the screen. */
   spoils?: { coins: number; xp: number; shards: number; levels: number; align?: Align };
   over: null | "won" | "lost";

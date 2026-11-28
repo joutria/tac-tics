@@ -99,7 +99,7 @@ describe("co-op", () => {
     const got: CoopMessage[] = [];
     g.onMessage((m) => got.push(m));
     g.send({ m: "hello", version: 999, name: "Old" });
-    expect(got).toEqual([{ m: "bye" }]);
+    expect(got).toEqual([{ m: "bye", reason: "version" }]);
     expect(host.peerName).toBeNull();
   });
 
@@ -137,5 +137,35 @@ describe("co-op", () => {
     expect(host.play(end("b")).ok).toBe(true);
     const guest = new CoopBattle("guest", g, "Guest");
     expect(guest.commands).toEqual(host.commands);
+  });
+
+  it("while placing, the guest sees the party and may ask to move only their own heroes", () => {
+    const [h, g] = loopback();
+    const asked: string[] = [];
+    const host = new CoopBattle("host", h, "Host", { placeAsk: (u, to) => asked.push(`${u}@${to.x},${to.y}`) });
+    const zone = [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }];
+    host.placing(setup(), splitParty(["a", "b"]), zone);  // before the guest arrives: sent on joining
+    const seen: number[] = [];
+    const guest = new CoopBattle("guest", g, "Guest", { placing: (s, z) => seen.push(s.units.length, z.length) });
+    expect(seen).toEqual([3, 3]);
+    guest.askPlace("b", { x: 0, y: 1 });
+    guest.askPlace("a", { x: 0, y: 1 });                 // the host's hero: not even sent
+    expect(asked).toEqual(["b@0,1"]);
+    host.begin(setup(), [], splitParty(["a", "b"]));
+    guest.askPlace("b", { x: 0, y: 0 });                 // placing is over
+    expect(asked).toHaveLength(1);
+  });
+
+  it("a co-op run lets only its own friend back in", () => {
+    const [h, g] = loopback();
+    const host = new CoopBattle("host", h, "Host", { accept: (p) => p === "friend-1" });
+    let away: string | null = null;
+    new CoopBattle("guest", g, "Stranger", { turnedAway: (r) => { away = r; } }, undefined, "someone-else");
+    expect(away).toBe("locked");
+    expect(host.peerName).toBeNull();
+    const [h2, g2] = loopback();
+    const host2 = new CoopBattle("host", h2, "Host", { accept: (p) => p === "friend-1" });
+    new CoopBattle("guest", g2, "Friend", {}, undefined, "friend-1");
+    expect(host2.peerPlayer).toBe("friend-1");
   });
 });
