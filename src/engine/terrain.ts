@@ -28,7 +28,7 @@
    - Swimmers (src/engine/swim.ts): bolts chain to them, charged water shocks them more often, ice freezes them in,
      and the water puts out their Burn. */
 import type { Ability } from "../data/abilities";
-import { NEIGHBOURS, TERRAIN, cellsOf, movable, coversPos, grassy, manhattan, placeLook, rockSizeOf, standable, tileAt, type Pos, type RockSize, type Tile } from "./grid";
+import { NEIGHBOURS, TERRAIN, breakable, cellsOf, movable, coversPos, grassy, manhattan, placeLook, rockSizeOf, standable, tileAt, type Pos, type RockSize, type Tile } from "./grid";
 import { rngNext } from "./rng";
 import { absorb, addStatus } from "./status";
 import type { BattleState, Unit } from "./state";
@@ -66,7 +66,7 @@ const under = (u: Unit) => cellsOf(u.pos, u.size ?? 1);
 export const burning = (s: BattleState, t: Tile | undefined) => !!t && (t.fireUntil ?? 0) > s.clock;
 export const charged = (s: BattleState, t: Tile | undefined) => !!t && t.terrain === "water" && (t.chargedUntil ?? 0) > s.clock;
 /** What fire can catch on: grass, bridges, trees and crates (barrels go off instead). */
-export const flammable = (t: Tile) => t.prop === "crate" || (!t.prop && (grassy(t) || t.terrain === "bridge" || t.terrain === "tree"));
+export const flammable = (t: Tile) => breakable(t.prop) || (!t.prop && (grassy(t) || t.terrain === "bridge" || t.terrain === "tree"));
 const chebyshev = (a: Pos, b: Pos) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
 type Hurt = (u: Unit, dmg: number, h: TerrainHit) => void;
@@ -150,8 +150,8 @@ export function touchTile(s: BattleState, ab: Ability, from: Pos, p: Pos, fx: Te
   // Any push moves an object: crates and barrels as far as the push, rocks roll on.
   if (movable(t.prop) && ab.push && !ab.damage) { slideProp(s, from, p, ab.push, fx, hits, hurt, str); return; }
   if (t.prop === "rock") { if (ab.push) slideProp(s, from, p, ab.push, fx, hits, hurt, str); return; }
-  if (t.prop === "crate") {
-    if (ab.push) { slideProp(s, from, p, ab.push, fx, hits, hurt, str); return; }
+  if (breakable(t.prop)) {
+    if (ab.push && t.prop === "crate") { slideProp(s, from, p, ab.push, fx, hits, hurt, str); return; }
     if (ab.damage) {
       t.propHp = (t.propHp ?? 0) - ab.damage.max;
       if (t.propHp <= 0) { delete t.prop; delete t.propHp; fx.push({ fx: "break", at: p }); return; }
@@ -189,7 +189,7 @@ export function explode(s: BattleState, at: Pos, fx: TerrainFx[], hits: TerrainH
     const q = tileAt(s.map, p);
     if (!q) continue;
     if (q.prop === "barrel") { explode(s, p, fx, hits, hurt); continue; }
-    if (q.prop === "crate") { delete q.prop; delete q.propHp; fx.push({ fx: "break", at: p }); }
+    if (breakable(q.prop)) { delete q.prop; delete q.propHp; fx.push({ fx: "break", at: p }); }
     if (q.terrain !== "water") burnTile(s, p, fx, hits, hurt);
     const u = unitOn(s, p);
     if (!u || blasted.has(u.id)) continue;
@@ -351,7 +351,7 @@ export function updateTiles(s: BattleState) {
         t.terrain = "water";
         // A burnt drawbridge is gone: its lever no longer moves it.
         if (t.link?.kind === "drawbridge") delete t.link;
-      } else if (t.prop === "crate") { delete t.prop; delete t.propHp; if (grassy(t)) { t.terrain = "dirt"; t.scorchedAt = s.clock; } }
+      } else if (breakable(t.prop)) { delete t.prop; delete t.propHp; if (grassy(t)) { t.terrain = "dirt"; t.scorchedAt = s.clock; } }
       else if (t.terrain === "tree") { t.terrain = "dirt"; t.scorchedAt = s.clock; t.deco = "stump"; }
       else if (grassy(t)) { t.terrain = "dirt"; t.scorchedAt = s.clock; }
       delete t.fireUntil;

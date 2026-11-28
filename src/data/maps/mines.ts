@@ -19,13 +19,13 @@ export const MINESHAFT = parseMap("mineshaft", [
 ]);
 
 /** The old smelter: a rock wall splits the hall, with two iron gates through it (one shut, one open; the lever
-    swaps them) and a long way round over the low end of the wall. Oil from the furnaces pools at the back. */
+    swaps them) and a long way round over the low end of the wall, shut by a miners' wooden door. Oil from the furnaces pools at the back. */
 export const FORGE = parseMap("forge", [
   "d1 d1 d1o d1o d1 d1 d1o d1o d1 d1",
   "d1 d1B d1 d1 d1 d1 d1 d1 d1C d1",
   "d0 d0 d0 d0 d0 d0 d0 d0 d0 d0",
   "d0 r0 d0 d0 d0B d0 d0 d0 r0 d0",
-  "d1 d3 d3 d0G1 d3 d3 d0O1 d3 d3 d3",
+  "d1W d3 d3 d0G1 d3 d3 d0O1 d3 d3 d3",
   "d0 d0 d0 d0 d0 d0 d0 d0 d0 d0",
   "d0 d0C d0 d0 d0 d0 d0 t0 d0 d0",
   "d0 d0 d0 d0 d0 t0 d0 d0 d0 d0",

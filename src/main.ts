@@ -1769,6 +1769,7 @@ function tileInfo(at: Pos): string[] {
   const out: string[] = [];
   if (tile.prop === "barrel") out.push(`<b>${t(lang, "barrel")}</b> · ${t(lang, "barrelInfo")}`);
   if (tile.prop === "crate") out.push(`<b>${t(lang, "crate")}</b> · ${t(lang, "crateInfo", { n: tile.propHp ?? 0 })}`);
+  if (tile.prop === "door") out.push(`<b>${t(lang, "door")}</b> · ${t(lang, "doorInfo", { n: tile.propHp ?? 0 })}`);
   if (tile.link?.kind === "lever") out.push(`<b>${t(lang, "lever")}</b> · ${t(lang, "leverInfo")}`);
   if (tile.link?.kind === "gate") out.push(`<b>${t(lang, "gate")}</b> · ${t(lang, tile.link.open ? "gateOpenInfo" : "gateInfo")}`);
   if (tile.link?.kind === "drawbridge") out.push(`<b>${t(lang, "drawbridge")}</b> · ${t(lang, "drawbridgeInfo")}`);

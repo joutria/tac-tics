@@ -172,7 +172,8 @@ export function castProblem(s: BattleState, u: Unit, id: string, target: Pos, at
   if (other && hiddenFrom(s, u, other, at)) return "hidden in tall grass";
   if (ab.los && d > 0 && !hasLineOfSight(s.map, from, target, bodiesInWay(s, [u.id], target))) return "no line of sight";
   switch (ab.target) {
-    case "foe": if ((!other || !isFoe(u, other)) && !(movable(tileAt(s.map, target)?.prop) && (ab.damage || ab.push))) return "needs an enemy";
+    case "foe": if ((!other || !isFoe(u, other)) && !(movable(tileAt(s.map, target)?.prop) && (ab.damage || ab.push))
+      && !(tileAt(s.map, target)?.prop === "door" && ab.damage)) return "needs an enemy";
       if (ab.shove && other && (other.heavy || pushTiles(ab, u, other) <= 0)) return "too heavy to shove";
       break;
     case "unit": if (ab.push && !other && movable(tileAt(s.map, target)?.prop)) break;
@@ -487,8 +488,8 @@ export function fallDamage(s: BattleState, pusher: Unit, target: Unit, levels: n
 }
 
 /** What a pushed unit slams into, and how hard each kind hits (times PUSH_HIT per tile it could not travel). */
-export type Blocker = "edge" | "rock" | "tree" | "water" | "step" | "crate" | "barrel" | "unit" | "lever" | "gate";
-export const SLAM: Record<Exclude<Blocker, "step">, number> = { edge: 1, rock: 1.5, tree: 1.5, water: 0.5, crate: 1, barrel: 1, unit: 1, lever: 1, gate: 1.25 };
+export type Blocker = "edge" | "rock" | "tree" | "water" | "step" | "crate" | "barrel" | "unit" | "lever" | "gate" | "door";
+export const SLAM: Record<Exclude<Blocker, "step">, number> = { edge: 1, rock: 1.5, tree: 1.5, water: 0.5, crate: 1, barrel: 1, unit: 1, lever: 1, gate: 1.25, door: 1.25 };
 /** A step up hits harder the taller it is: +25% per level of the wall. */
 export const STEP_SLAM_PER_LEVEL = 0.25;
 /** A unit something is slammed into takes this share of the slam. */
@@ -551,7 +552,7 @@ export function pushOutcome(s: BattleState, pusher: Unit, u: Unit, from: Pos, ti
       out.blocker = kind; out.at = n;
       out.bump = Math.floor(left * mult);
       if (kind === "unit") out.splash = Math.floor(out.bump * SLAM_SHARE);
-      if (kind === "crate") out.splash = out.bump;
+      if (kind === "crate" || kind === "door") out.splash = out.bump;
       break;
     }
     fell += here.h - next.h;
@@ -594,7 +595,7 @@ function giantPushOutcome(s: BattleState, pusher: Unit, u: Unit, from: Pos, tile
       if (stop.other) out.other = stop.other;
       out.bump = Math.floor(PUSH_HIT * (tiles - i) * stop.mult);
       if (stop.kind === "unit") out.splash = Math.floor(out.bump * SLAM_SHARE);
-      if (stop.kind === "crate") out.splash = out.bump;
+      if (stop.kind === "crate" || stop.kind === "door") out.splash = out.bump;
       break;
     }
     fell += Math.max(0, top(at) - top(n));
@@ -626,7 +627,7 @@ function push(s: BattleState, pusher: Unit, u: Unit, from: Pos, tiles: number, h
   }
   if (!o.at) return;
   const t = tileAt(s.map, o.at);
-  if (o.blocker === "crate" && t?.prop === "crate") {
+  if ((o.blocker === "crate" || o.blocker === "door") && t?.prop === o.blocker) {
     t.propHp = (t.propHp ?? 0) - o.splash;
     if (t.propHp <= 0) { delete t.prop; delete t.propHp; fx.push({ fx: "break", at: o.at }); }
   } else if (o.blocker === "barrel" && t?.prop === "barrel") {

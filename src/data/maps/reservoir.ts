@@ -2,11 +2,12 @@
    i is ice (frozen water, walkable until it thaws), b a wooden bridge over the water (it burns). */
 import { parseMap } from "../../engine/grid";
 
-/** The frozen shore: a channel of water and ice crossed by a long bridge, the dam's concrete to the north-east. */
+/** The frozen shore: a channel of water and ice crossed by a long bridge, the dam's concrete to the north-east,
+    with a keeper's wooden door on the way up to it. */
 export const SHORE = parseMap("shore", [
   "g0 g0 g1 g1 d1 d1 d1 r1 d1 d1",
   "g0 t0 g0 g1 d1 d1 d1 d1 d1C d1o",
-  "g0 g0 g0 g0 g0 g0 g0 d1 d1o d1B",
+  "g0 g0 g0 g0 g0 g0 g0 d1W d1o d1B",
   "d0 g0 w0 w0 i0 w0 w0 g0 d0 d0",
   "d0 g0 w0 b0 b0 b0 w0 g0 g0 d0",
   "g0 g0 w0 w0 i0 w0 w0 g0 d0 d0",

@@ -344,6 +344,22 @@ function leverValue(s: BattleState, u: Unit, at: Pos): number {
   return LEVER_PAIR_VALUE * ((now.ours - before.ours) * bold - (now.theirs - before.theirs) * (2 - bold));
 }
 
+/** What a blow on the wooden door at `at` is worth to `u`: the pairs that could come to blows once it is broken
+    (weighed like a lever), times the share of the door this blow takes off. Bruisers break doors to get at the
+    party; the others would sooner keep one shut. */
+function doorValue(s: BattleState, u: Unit, at: Pos, dmg: number): number {
+  const t = tileAt(s.map, at);
+  if (t?.prop !== "door") return 0;
+  const before = reachPairs(s, u);
+  const after = structuredClone(s);
+  const gone = tileAt(after.map, at)!;
+  delete gone.prop; delete gone.propHp;
+  const now = reachPairs(after, u);
+  const bold = u.ai === "bruiser" ? 1.2 : 0.8;
+  const opened = LEVER_PAIR_VALUE * ((now.ours - before.ours) * bold - (now.theirs - before.theirs) * (2 - bold));
+  return opened * Math.min(1, dmg / Math.max(1, t.propHp ?? 1));
+}
+
 /** The best next step for the active unit: a move and a cast, or a final reposition (ability null). */
 export function bestStep(s: BattleState, opts: AiOptions = {}): Plan {
   const u = activeUnit(s);
@@ -390,6 +406,21 @@ export function bestStep(s: BattleState, opts: AiOptions = {}): Plan {
         }
       });
       continue;
+    }
+    if (ab.damage && ab.area === "single" && (ab.target === "foe" || ab.target === "any")) {
+      // A wooden door in the way: worth a blow if breaking it opens a way the unit wants.
+      s.map.tiles.forEach((t, i) => {
+        if (t.prop !== "door") return;
+        const at = { x: i % s.map.w, y: Math.floor(i / s.map.w) };
+        let worth: number | null = null;
+        for (const sp of spots) {
+          if (!reaches(s, ab, sp.p, at, [u.id], sizeOf(u))) continue;
+          worth ??= doorValue(s, u, at, ab.damage!.max) * tr.attack;
+          if (worth <= 0) return;
+          const v = worth + bestAfter(sp.p, u.mp - sp.cost);
+          if (v > plan.value && v > idle) plan = { value: v, moveTo: samePos(sp.p, u.pos) ? null : sp.p, ability: id, target: at };
+        }
+      });
     }
     const targets = candidateTargets(s, ab);
     for (const sp of spots) {

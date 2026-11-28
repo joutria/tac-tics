@@ -11,7 +11,8 @@ https://media.githubusercontent.com/media/series-ai/jam-ready-assets/HEAD/ninja-
 
 Every sprite is cropped from a box on a sheet, trimmed to its pixels and given a soft shadow under its foot; nothing is
 redrawn. A few are put together from pack pieces: the mines' Sap crystal clusters (three crystal sprites), the closed
-gate (the pack's iron gateway with a run of its own fence bars across the opening) and the charred stump (the pack's
+gate (the pack's iron gateway with a run of its own fence bars across the opening), the wooden door (the pack's house
+door cut out of its wall) and the charred stump (the pack's
 stump, darkened). Writes public/art/iso/<key>.png at the pack's 1x size (the board draws them at 2x) and
 src/render/pack-art.ts, which lists each picture's foot pixel and which rocks and trees each region uses."""
 import os
@@ -89,6 +90,24 @@ PROPS = {
     "obj-tent-1": (CAMP, (112, 0, 160, 48)),
     "obj-gate-open": (HOUSE, (172, 183, 197, 208)),
 }
+
+
+def wooden_door(get):
+    """The pack's tall wooden house door, cut out of its wall: the wall's orange around the arch is dropped, and so is
+    the dark wall edge left standing beside it."""
+    door = get(HOUSE, (448, 80, 464, 111)).copy()
+    px = door.load()
+    w, h = door.size
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][:3] in ((243, 140, 76), (230, 106, 58)):
+                px[x, y] = (0, 0, 0, 0)
+    for y in range(h):
+        for x in (0, w - 1):
+            inward = x + 1 if x == 0 else x - 1
+            if px[x, y][3] and px[inward, y][3] == 0:
+                px[x, y] = (0, 0, 0, 0)
+    return trim(door)
 
 
 def crystal_cluster(get, kinds):
@@ -170,6 +189,7 @@ def main():
         im.save(os.path.join(OUT, f"{key}.png"))
         looks[key] = (im.width // 2, im.height // 2)   # the middle of the angled square sits on the tile's centre
     save("obj-gate", closed_gate(get), foot=1)
+    save("obj-door", wooden_door(get), foot=2)
     looks["obj-gate-open"] = (looks["obj-gate-open"][0], looks["obj-gate-open"][1] + 1)   # same foot as the closed gate
     stump = get(NAT, (64, 128, 80, 144))
     save("obj-stump", charred(stump), foot=3)
