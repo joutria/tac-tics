@@ -12,7 +12,9 @@ export interface TitleOptions {
   onContinue: () => void;
   onNew: () => void;
   /** Co-op: the open room, if any, and how it is going. */
-  coop: { side: "host" | "guest" | null; code: string | null; status: string | null; connected: boolean };
+  coop: { side: "host" | "guest" | null; code: string | null; status: string | null; connected: boolean;
+    /** The saved run is a co-op run waiting for its friend. */
+    locked: boolean };
   onHost: () => void;
   onJoin: (code: string) => void;
   onLeaveRoom: () => void;
@@ -46,6 +48,9 @@ const FONTS = [
 let screen: Screen = "menu";
 /** Where the title reads its options, each time it draws (the language may change on the options screen). */
 let source: () => TitleOptions = () => { throw new Error("title not open"); };
+
+/** Opens one of the title's screens directly. */
+export function titleGo(s: "menu" | "coop") { screen = s; render(); }
 
 /** Redraws the title (a co-op room changed state). */
 export function refreshTitle() { if (titleOpen()) render(); }
@@ -137,6 +142,7 @@ function render() {
     box.classList.add("coop");
     box.append(el("h3", "", t(L, "coopMenu")));
     const c = o.coop;
+    if (c.locked) box.append(el("p", "say", t(L, "coopRunHint")));
     if (c.side === "host" && c.code) {
       box.append(el("p", "", t(L, "coopYourCode")), el("div", "roomCode", c.code), el("p", "say", t(L, "coopShare")));
     }
@@ -159,7 +165,12 @@ function render() {
       const leave = el("button", "", t(L, "coopLeave"));
       leave.onclick = o.onLeaveRoom;
       row.append(leave);
-      if (c.side === "host") { const play = el("button", "on", t(L, "coopPlay")); play.onclick = o.saved ? o.onContinue : o.onNew; row.append(play); }
+      if (c.side === "host") {
+        const play = el("button", "on", t(L, "coopPlay"));
+        play.onclick = o.saved ? o.onContinue : o.onNew;
+        play.disabled = c.locked;
+        row.append(play);
+      }
       else row.append(back);
     }
     box.append(row);
