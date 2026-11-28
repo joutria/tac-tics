@@ -7,6 +7,7 @@ Tac-tics shares its world with [Evolvlings](https://github.com/joutria/Evolvling
 | What | Where it is used | Author | Licence |
 | --- | --- | --- | --- |
 | [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack) (tilesets, monsters) | Placeholder isometric tiles in `public/art/iso/` (angled from the Evolvlings maps by `tools/iso-tiles.py`) and the creature sheets in `public/art/creatures/` (from Evolvlings: the foes, the creature companions, the guardians Mira and Forja (tinted), and Unísona) | Pixel-boy and AAA | CC0 1.0 (no attribution required; credited anyway) |
+| [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack) (`Backgrounds/Tilesets/`: Nature, Village Abandoned, House, Element, camp) | The board's rocks and trees in every region, the mines' Sap crystals, crates, barrels, the gates, camp tents, bedrolls and fire pit, and the charred stump (`public/art/iso/rock-*`, `tree-*`, `obj-*`, `flat-*`), cut, shadowed and (for things lying flat) angled onto the tile by `tools/pack-art.py` | Pixel-boy and AAA | CC0 1.0 |
 | [Idylwild's Chromatic Campfires](https://opengameart.org/content/idylwilds-chromatic-campfires) | Flames (burning tiles, crates, trees and the camp fire), fire smoke and steam columns in `public/art/fx/` (`flame`, `smoke`, `steam`) | Idylwild | CC0 1.0 |
 | [Animated tree and water](https://opengameart.org/content/animated-tree-and-water) | Rippling water (`public/art/fx/water.png`, recoloured to the Ninja Adventure water and angled to a diamond) | abetusk | CC0 1.0 |
 | [Fire Smoke Animations](https://opengameart.org/content/fire-smoke-animations) | Small smoke and steam puffs (`public/art/fx/puff.png`, whitened) | Reactorcore | CC0 1.0 |
@@ -25,7 +26,7 @@ Tac-tics shares its world with [Evolvlings](https://github.com/joutria/Evolvling
 | [PIPOYA FREE RPG Character Sprites 32x32](https://pipoya.itch.io/pipoya-free-rpg-character-sprites-32x32) (`Enemy 18`, `Enemy 21`, `Male 12`, `Female 19`) | The goblin foes Trasgo and Trasgo Chamán (`public/art/folk/trasgo*.png`) and the survivors of protect goals (`aldeano.png`, `anciana.png`), slimmed by `tools/folk-art.py` (six side columns and four crown rows dropped; eyes untouched) | Pipoya | Free for commercial use and editing, no credit required; the asset files may not be resold or redistributed as assets |
 | [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) (via `@fontsource/pixelify-sans`) | The interface font | Stefie Justprince | SIL Open Font License 1.1 |
 
-The small 16x16 icons in `src/ui/icons.ts` (used on the battle board and wherever no pack icon fits), the crate and barrel sprites (`public/art/iso/obj-crate*.png`, `obj-barrel.png`, drawn by `tools/prop-art.py`), the rocks and trees of each region (`public/art/iso/rock-*.png`, `tree-*.png`, drawn by `tools/scenery-art.py`) and the pixel puddles of oil and sap (`src/render/puddle.ts`) are original to tac-tics.
+The small 16x16 icons in `src/ui/icons.ts` (used on the battle board and wherever no pack icon fits), and the pixel puddles of oil and sap (`src/render/puddle.ts`) are original to tac-tics.
 
 The `public/art/fx/` sheets are rebuilt from the downloaded packs by `tools/ambience-art.py`, and `public/audio/` by `tools/audio-assets.py` (each script's header lists its files).
 

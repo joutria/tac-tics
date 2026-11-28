@@ -10,6 +10,7 @@ import { iconCanvas, splitIcons, type IconId } from "../ui/icons";
 import { drawPuddle } from "./puddle";
 import { drawBurst, drawFallingLeaf, drawFireTile, drawFx, drawSteamTile, drawWater, loopFrame, type Burst } from "./fx";
 import { biomeOf, sceneryFor } from "./scenery";
+import { FOOT } from "./pack-art";
 
 /** Fire that never goes out (camp fires on travel scenes) is drawn as a camp fire: stones, logs and a live flame. */
 const CAMPFIRE_AT = 1e11;
@@ -76,40 +77,27 @@ function campfireGlow(ctx: CanvasRenderingContext2D, c: { x: number; y: number }
   ctx.restore();
 }
 
-/** A small canvas tent on a camp, its open flap facing the viewer, with a pole and a pennant. */
-function drawTent(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, seed: number) {
+/** A pack picture (tools/pack-art.py) with its foot on `c`: "obj-" sprites at 2x like the tiles, "flat-" ground pieces
+    (already angled onto the tile) at 1x. False when the picture is missing. */
+function drawPack(ctx: CanvasRenderingContext2D, img: Images, key: string, c: { x: number; y: number }, dy = 0): boolean {
+  const sprite = img[key], foot = FOOT[key];
+  if (!sprite || !foot) return false;
+  const k = key.startsWith("flat-") ? 1 : 2;
   ctx.save();
-  const cloth = seed % 2 ? ["#d9c9a0", "#b8a274", "#8e7a52"] : ["#c9604a", "#a8473a", "#7a3026"];
-  const L = { x: c.x - 24, y: c.y }, R = { x: c.x + 24, y: c.y }, B = { x: c.x, y: c.y + 12 }, T = { x: c.x, y: c.y - 12 };
-  const top = { x: c.x - 6, y: c.y - 30 }, top2 = { x: c.x + 10, y: c.y - 38 };
-  ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(B.x, B.y); ctx.lineTo(R.x, R.y); ctx.lineTo(T.x, T.y); ctx.closePath(); ctx.fill();
-  const poly = (pts: { x: number; y: number }[], fill: string) => {
-    ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath();
-    ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = "#1b1626"; ctx.lineWidth = 1.5; ctx.stroke();
-  };
-  // Back roof slope, front roof slope (lit), then the front gable with a dark doorway.
-  poly([top, top2, { x: R.x, y: R.y - 6 }, { x: c.x + 8, y: c.y + 4 }], cloth[2]!);
-  poly([{ x: L.x + 4, y: L.y + 2 }, top, { x: c.x + 8, y: c.y + 4 }, { x: c.x - 2, y: c.y + 10 }], cloth[0]!);
-  poly([{ x: c.x - 2, y: c.y + 10 }, top, { x: c.x + 8, y: c.y + 4 }], cloth[1]!);
-  ctx.fillStyle = "#2a1c14"; ctx.beginPath(); ctx.moveTo(c.x + 1, c.y + 8); ctx.lineTo(top.x + 2, top.y + 14); ctx.lineTo(c.x + 6, c.y + 5); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = "#5a3a1c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(top.x, top.y - 8); ctx.stroke();
-  ctx.fillStyle = "#ffe06b"; ctx.beginPath(); ctx.moveTo(top.x, top.y - 8); ctx.lineTo(top.x + 7, top.y - 6); ctx.lineTo(top.x, top.y - 4); ctx.closePath(); ctx.fill();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sprite, Math.round(c.x - foot[0] * k), Math.round(c.y + dy - foot[1] * k), sprite.width * k, sprite.height * k);
   ctx.restore();
+  return true;
 }
 
-/** A bedroll laid on the ground by the fire. */
-function drawBedroll(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, seed: number) {
-  ctx.save();
-  const [body, edge] = seed % 2 ? ["#4f74d6", "#2b479f"] : ["#5bc46a", "#2a7d38"];
-  const q = (u: number, v: number) => ({ x: c.x + (u - v) * 32, y: c.y - 16 + (u + v) * 16 }); // u, v: 0..1 across the tile
-  const pts = [q(0.15, 0.35), q(0.85, 0.35), q(0.85, 0.7), q(0.15, 0.7)];
-  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = "#1b1626"; ctx.lineWidth = 1.2; ctx.stroke();
-  const fold = [q(0.15, 0.35), q(0.36, 0.35), q(0.36, 0.7), q(0.15, 0.7)];
-  ctx.beginPath(); fold.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fillStyle = edge; ctx.fill(); ctx.stroke();
-  const pil = q(0.74, 0.52);
-  ctx.fillStyle = "#f7f3e8"; ctx.beginPath(); ctx.ellipse(pil.x, pil.y, 7, 3.5, 0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.restore();
+/** A canvas tent on a camp (two of the pack's tents, picked by the tile). */
+function drawTent(ctx: CanvasRenderingContext2D, img: Images, c: { x: number; y: number }, seed: number) {
+  drawPack(ctx, img, `obj-tent-${seed % 2}`, c, 6);
+}
+
+/** A bedroll by the fire: a blanket or a straw mat spread on the ground. */
+function drawBedroll(ctx: CanvasRenderingContext2D, img: Images, c: { x: number; y: number }, seed: number) {
+  drawPack(ctx, img, `flat-bedroll-${seed % 2}`, c, 2);
 }
 
 /** Fire on the ground: a flickering orange wash, animated flames and a thin smoke column (hand-drawn flames if the
@@ -146,55 +134,26 @@ function drawScorch(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, 
   ctx.restore();
 }
 
-/** What a burnt tree leaves: a short charred stump with a glowing crack. */
-function drawStump(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, seed: number) {
-  ctx.save();
-  const x = c.x + (seed % 3) - 1, y = c.y - 2;
-  ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(x, y + 3, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#1b1626"; ctx.fillRect(x - 8, y - 11, 16, 13);
-  ctx.fillStyle = "#3a2a22"; ctx.fillRect(x - 7, y - 10, 14, 12);
-  ctx.fillStyle = "#24181a"; ctx.fillRect(x + 2, y - 10, 5, 12);
-  ctx.fillStyle = "#1b1626"; ctx.beginPath(); ctx.ellipse(x, y - 11, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#5b4636"; ctx.beginPath(); ctx.ellipse(x, y - 11, 6.5, 3, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#2a1c18"; ctx.beginPath(); ctx.ellipse(x, y - 11, 3.5, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#ff8a3a"; ctx.fillRect(x - 4, y - 5, 1, 3); ctx.fillRect(x - 3, y - 3, 2, 1);
-  ctx.restore();
+/** What a burnt tree leaves: the pack's tree stump, charred. */
+function drawStump(ctx: CanvasRenderingContext2D, img: Images, c: { x: number; y: number }, seed: number) {
+  drawPack(ctx, img, "obj-stump", { x: c.x + (seed % 3) - 1, y: c.y });
 }
 
-/** A camp fire seen from the battle's angle: an oval ring of stones (the back half behind the fire, the front half
-    in front), embers, two logs laid along the grid, then the pack's animated flame and smoke. */
+/** A camp fire seen from the battle's angle: the pack's stone fire pit laid on the tile, a few glowing embers, then
+    the pack's animated flame and smoke. */
 function isoCampfire(ctx: CanvasRenderingContext2D, img: Images, c: { x: number; y: number }, time: number, seed: number) {
   ctx.save();
-  const cx = c.x, cy = c.y + 2, rx = 17, ry = 8.5;
-  ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.ellipse(cx, cy + 2, rx + 3, ry + 2, 0, 0, Math.PI * 2); ctx.fill();
-  const stone = (a: number) => {
-    const sx = Math.round(cx + Math.cos(a) * rx), sy = Math.round(cy + Math.sin(a) * ry);
-    ctx.fillStyle = "#1b1626"; ctx.fillRect(sx - 4, sy - 4, 8, 6);
-    ctx.fillStyle = "#8d8aa0"; ctx.fillRect(sx - 3, sy - 3, 6, 4);
-    ctx.fillStyle = "#c9c6d6"; ctx.fillRect(sx - 3, sy - 3, 4, 2);
-  };
-  const N = 11, angles = Array.from({ length: N }, (_, i) => (i / N) * Math.PI * 2 + 0.2);
-  for (const a of angles) if (Math.sin(a) < 0) stone(a);
-  // Ash and embers inside the ring.
-  ctx.fillStyle = "#2a1f1c"; ctx.beginPath(); ctx.ellipse(cx, cy, rx - 4, ry - 2, 0, 0, Math.PI * 2); ctx.fill();
+  const cx = c.x, cy = c.y + 2;
+  drawPack(ctx, img, "flat-firepit", c, 2);
   for (let i = 0; i < 6; i++) {
     const a = i * 1.7 + seed, glow = 0.5 + 0.5 * Math.sin(time / 160 + i * 2);
     ctx.fillStyle = `rgba(255, ${120 + Math.round(80 * glow)}, 60, ${0.5 + 0.5 * glow})`;
     ctx.fillRect(Math.round(cx + Math.cos(a) * 8), Math.round(cy + Math.sin(a) * 3.5), 2, 1);
   }
-  // Two logs crossed along the grid's two directions (slopes of +-1/2 on screen).
-  const log = (dir: 1 | -1) => {
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#1b1626"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(cx - 11, cy - dir * 5.5); ctx.lineTo(cx + 11, cy + dir * 5.5); ctx.stroke();
-    ctx.strokeStyle = "#6b4426"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx - 11, cy - dir * 5.5); ctx.lineTo(cx + 11, cy + dir * 5.5); ctx.stroke();
-    ctx.strokeStyle = "#8f6236"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - 10, cy - dir * 5.5 - 1); ctx.lineTo(cx + 10, cy + dir * 5.5 - 1); ctx.stroke();
-  };
-  log(1); log(-1);
   ctx.globalAlpha = 0.7;
   drawFx(ctx, img, "smoke", loopFrame("smoke", time, seed), cx + 1, cy - 30, 2);
   ctx.globalAlpha = 1;
   if (!drawFx(ctx, img, "flame", loopFrame("flame", time, seed), cx, cy + 4, 2)) drawFlame(ctx, cx, cy + 1, 28, time, seed);
-  for (const a of angles) if (Math.sin(a) >= 0) stone(a);
   ctx.restore();
 }
 
@@ -635,7 +594,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, s: BattleState, img: I
       if ((tile.fireUntil ?? 0) >= CAMPFIRE_AT) drawCampfire(ctx, img, c, opt.time, p.x * 7 + p.y);
       else if (onFire && !tile.prop && tile.terrain !== "tree") groundFire(ctx, img, c, opt.time, p);
       if (tile.prop && !(flat && tile.prop === "rock")) drawProp(ctx, img, tile, c, m.id, p);
-      else if (tile.link?.kind === "gate") drawGate(ctx, c, true);
+      else if (tile.link?.kind === "gate") drawPack(ctx, img, "obj-gate-open", c, 4);
       // A burning crate: the flames and smoke go over the crate.
       if (onFire && tile.prop) { burningObject(ctx, img, c, opt.time, p.x * 3 + p.y, -14); }
       if (tile.steamUntil !== undefined) {
@@ -652,9 +611,9 @@ export function drawBattle(ctx: CanvasRenderingContext2D, s: BattleState, img: I
         }
         ctx.globalAlpha = 1;
       }
-      if (!flat && tile.deco === "bedroll") drawBedroll(ctx, c, p.x + p.y);
-      if (!flat && tile.deco === "stump") drawStump(ctx, c, p.x * 5 + p.y);
-      if (!flat && tile.deco === "tent") drawTent(ctx, c, p.x * 3 + p.y);
+      if (!flat && tile.deco === "bedroll") drawBedroll(ctx, img, c, p.x + p.y);
+      if (!flat && tile.deco === "stump") drawStump(ctx, img, c, p.x * 5 + p.y);
+      if (!flat && tile.deco === "tent") drawTent(ctx, img, c, p.x * 3 + p.y);
       else if (!flat && tile.terrain === "tree") {
         // See-through when someone stands right behind it, so trees never hide a unit.
         const behind = [[-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) => {
@@ -1049,13 +1008,12 @@ function drawScenery(ctx: CanvasRenderingContext2D, img: Images, look: { key: st
   ctx.restore();
 }
 
-/** Rocks, barrels and crates: pixel sprites drawn at 2x like the trees (tools/scenery-art.py, tools/prop-art.py). The
-    crate is an isometric cube whose edges follow the tile diamond, so it looks the same at every camera angle; a
-    damaged crate is cracked. Each sprite is placed so its base sits on the tile's centre. */
+/** Rocks, barrels, crates and gates: Ninja Adventure sprites drawn at 2x like the trees (tools/pack-art.py); a damaged
+    crate has lost its lid. Each sprite is placed so its foot sits on the tile's centre. */
 function drawProp(ctx: CanvasRenderingContext2D, img: Images, tile: Tile, c: { x: number; y: number }, mapId: string, p: Pos) {
   const prop = tile.prop!, hp = tile.propHp ?? 0;
   if (prop === "rock") { drawScenery(ctx, img, sceneryFor("rock", mapId, tile, p), c); return; }
-  if (prop === "gate") { drawGate(ctx, c, false); return; }
+  if (prop === "gate") { drawPack(ctx, img, "obj-gate", c, 4); return; }
   if (prop === "lever") {
     // CC0 lever (tools/lever-art.py): its mound's foot at sprite (7, 11), drawn at 3x so it reads at a glance.
     // Pulled, the stick leans the other way.
@@ -1067,39 +1025,6 @@ function drawProp(ctx: CanvasRenderingContext2D, img: Images, tile: Tile, c: { x
     ctx.restore();
     return;
   }
-  const sprite = prop === "barrel" ? img["obj-barrel"] : img[hp < PROP_HP.crate ? "obj-crate-hurt" : "obj-crate"];
-  if (!sprite) return;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  // Crate: base diamond centre at sprite (12, 16); barrel: base at (9, 15). Sprites are 1x, drawn at 2x.
-  const [ax, ay] = prop === "barrel" ? [9, 15] : [12, 16];
-  ctx.drawImage(sprite, Math.round(c.x - ax * 2), Math.round(c.y + 1 - ay * 2), sprite.width * 2, sprite.height * 2);
-  ctx.restore();
+  drawPack(ctx, img, prop === "barrel" ? "obj-barrel" : hp < PROP_HP.crate ? "obj-crate-hurt" : "obj-crate", c, 2);
 }
 
-/** A portcullis across the tile: two stone posts and iron bars between them. Open, only the posts stand, with the bars
-    drawn up into a stub at the top, so the player can still see a gate is there and can close again. */
-function drawGate(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, open: boolean) {
-  const left = c.x - 22, right = c.x + 22, foot = c.y + 4, top = c.y - 34;
-  ctx.save();
-  // Posts.
-  for (const x of [left, right]) {
-    ctx.fillStyle = "#6f6a62"; ctx.fillRect(x - 4, top - 4, 8, foot - top + 4);
-    ctx.fillStyle = "#9a948a"; ctx.fillRect(x - 4, top - 4, 3, foot - top + 4);
-    ctx.fillStyle = "#3f3b36"; ctx.fillRect(x + 3, top - 4, 1, foot - top + 4);
-  }
-  // Lintel.
-  ctx.fillStyle = "#5c5750"; ctx.fillRect(left - 4, top - 8, right - left + 8, 5);
-  ctx.fillStyle = "#8a847a"; ctx.fillRect(left - 4, top - 8, right - left + 8, 2);
-  const bottom = open ? top + 6 : foot;
-  // Bars, then the cross bands.
-  for (let x = left + 7; x <= right - 6; x += 6) {
-    ctx.fillStyle = "#2e3036"; ctx.fillRect(x - 1, top - 3, 3, bottom - top + 3);
-    ctx.fillStyle = "#8d939e"; ctx.fillRect(x - 1, top - 3, 1, bottom - top + 3);
-    if (!open) { ctx.fillStyle = "#2e3036"; ctx.fillRect(x - 2, foot - 3, 5, 3); }
-  }
-  ctx.fillStyle = "#3a3d44";
-  if (open) ctx.fillRect(left + 4, bottom - 2, right - left - 8, 3);
-  else for (const y of [top + 8, top + 22]) { ctx.fillRect(left + 4, y, right - left - 8, 3); ctx.fillStyle = "#5d626c"; ctx.fillRect(left + 4, y, right - left - 8, 1); ctx.fillStyle = "#3a3d44"; }
-  ctx.restore();
-}
