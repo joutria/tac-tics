@@ -11,11 +11,16 @@ export interface TitleOptions {
   build: string;
   onContinue: () => void;
   onNew: () => void;
+  /** Co-op: the open room, if any, and how it is going. */
+  coop: { side: "host" | "guest" | null; code: string | null; status: string | null; connected: boolean };
+  onHost: () => void;
+  onJoin: (code: string) => void;
+  onLeaveRoom: () => void;
   /** Fills the options screen's window (sound, language, view); `rerender` redraws the title after a change. */
   fillOptions: (box: HTMLElement, rerender: () => void) => void;
 }
 
-type Screen = "menu" | "options" | "credits" | "sure";
+type Screen = "menu" | "options" | "credits" | "sure" | "coop";
 
 /** Who made what: the game, then every third-party pack (CREDITS.md has the full table). */
 const CREDITS: { what: string; who: string; licence: string }[] = [
@@ -41,6 +46,9 @@ const FONTS = [
 let screen: Screen = "menu";
 /** Where the title reads its options, each time it draws (the language may change on the options screen). */
 let source: () => TitleOptions = () => { throw new Error("title not open"); };
+
+/** Redraws the title (a co-op room changed state). */
+export function refreshTitle() { if (titleOpen()) render(); }
 
 export function titleOpen(): boolean {
   return document.body.classList.contains("titleopen");
@@ -108,6 +116,7 @@ function render() {
       ? item(t(L, "menuContinue"), o.saved, o.onContinue, true)
       : item(t(L, "menuNew"), t(L, "menuFirst"), o.onNew, true);
     if (o.saved) item(t(L, "menuNew"), null, () => go("sure"));
+    item(t(L, "coopMenu"), o.coop.code ? `${o.coop.code} · ${o.coop.status ?? ""}` : t(L, "coopSub"), () => go("coop"));
     item(t(L, "menuOptions"), null, () => go("options"));
     item(t(L, "menuCredits"), null, () => go("credits"));
     body.append(nav);
@@ -124,6 +133,36 @@ function render() {
     const inner = el("div", "opts");
     o.fillOptions(inner, render);
     box.append(inner, back);
+  } else if (screen === "coop") {
+    box.classList.add("coop");
+    box.append(el("h3", "", t(L, "coopMenu")));
+    const c = o.coop;
+    if (c.side === "host" && c.code) {
+      box.append(el("p", "", t(L, "coopYourCode")), el("div", "roomCode", c.code), el("p", "say", t(L, "coopShare")));
+    }
+    if (c.status) box.append(el("p", c.connected ? "status on" : "status", c.status));
+    const row = el("div", "row");
+    if (!c.side) {
+      const host = el("button", "on", t(L, "coopHost"));
+      host.onclick = o.onHost;
+      const label = el("label", "", t(L, "coopCodeLabel"));
+      const input = el("input");
+      input.maxLength = 6; input.autocapitalize = "characters"; input.autocomplete = "off"; input.spellcheck = false;
+      input.placeholder = "ABCD";
+      const join = el("button", "", t(L, "coopJoin"));
+      join.onclick = () => o.onJoin(input.value);
+      input.onkeydown = (e) => { if (e.key === "Enter") o.onJoin(input.value); };
+      label.append(input);
+      box.append(host, el("p", "say", t(L, "coopJoinHint")), label);
+      row.append(back, join);
+    } else {
+      const leave = el("button", "", t(L, "coopLeave"));
+      leave.onclick = o.onLeaveRoom;
+      row.append(leave);
+      if (c.side === "host") { const play = el("button", "on", t(L, "coopPlay")); play.onclick = o.saved ? o.onContinue : o.onNew; row.append(play); }
+      else row.append(back);
+    }
+    box.append(row);
   } else if (screen === "credits") {
     box.append(el("h3", "", t(L, "menuCredits")), el("p", "made", t(L, "creditsMade", { who: "Jose (joutria)" })));
     const table = (head: string, rows: typeof CREDITS) => {
