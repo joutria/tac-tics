@@ -1014,6 +1014,7 @@ function drawProp(ctx: CanvasRenderingContext2D, img: Images, tile: Tile, c: { x
   const prop = tile.prop!, hp = tile.propHp ?? 0;
   if (prop === "rock") { drawScenery(ctx, img, sceneryFor("rock", mapId, tile, p), c); return; }
   if (prop === "gate") { drawPack(ctx, img, "obj-gate", c, 4); return; }
+  if (prop === "door") { drawPack(ctx, img, "obj-door", c, 4); return; }
   if (prop === "lever") {
     // CC0 lever (tools/lever-art.py): its mound's foot at sprite (7, 11), drawn at 3x so it reads at a glance.
     // Pulled, the stick leans the other way.

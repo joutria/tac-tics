@@ -8,6 +8,7 @@ export const FOOT: Record<string, [number, number]> = {
   "obj-barrel": [8, 20],
   "obj-crate": [8, 14],
   "obj-crate-hurt": [8, 14],
+  "obj-door": [8, 27],
   "obj-gate": [12, 24],
   "obj-gate-open": [12, 24],
   "obj-stump": [8, 12],

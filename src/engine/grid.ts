@@ -27,13 +27,16 @@ export const TERRAIN: Record<Terrain, TerrainInfo> = {
 };
 
 /** Things standing on a tile (src/engine/terrain.ts). Barrels, crates and rocks can be hit, pushed or set off; a
-    lever and a closed gate are fixed in place (src/engine/levers.ts): they only block the way. */
-export type Prop = "barrel" | "crate" | "rock" | "lever" | "gate";
+    lever and a closed gate are fixed in place (src/engine/levers.ts): they only block the way. A wooden door is fixed
+    too, but blocks sight as well, and attacks break it and fire burns it down (src/engine/terrain.ts). */
+export type Prop = "barrel" | "crate" | "rock" | "lever" | "gate" | "door";
 /** Props that pushes, throws and attacks can move or break. */
 export const movable = (p: Prop | undefined): p is "barrel" | "crate" | "rock" => p === "barrel" || p === "crate" || p === "rock";
 /** A rock never breaks: it only rolls when pushed. Every rock on a map is one (Jose: push the scenery's rocks, not
     separate boulders), standing on bare dirt that shows once it rolls away. */
-export const PROP_HP: Record<Prop, number> = { barrel: 1, crate: 12, rock: 99, lever: 99, gate: 99 };
+export const PROP_HP: Record<Prop, number> = { barrel: 1, crate: 12, rock: 99, lever: 99, gate: 99, door: 24 };
+/** Props that attacks wear down and break: crates and doors. */
+export const breakable = (p: Prop | undefined): p is "crate" | "door" => p === "crate" || p === "door";
 /** How big a rock is (Jose: rocks of varied sizes). Small stones roll far, hit lightly and are too low to hide
     behind; big boulders barely roll but hit hard and flatten crates (src/engine/terrain.ts ROCK). */
 export type RockSize = "s" | "m" | "l";
@@ -98,7 +101,7 @@ export function sightBlock(t: Tile): number {
   const info = TERRAIN[t.terrain];
   // A small stone is too low to hide behind; a lever is a post and a gate is bars, both see-through.
   const prop = !t.prop || (t.prop === "rock" && rockSizeOf(t) === "s") || t.prop === "lever" || t.prop === "gate" ? 0 : 1;
-  return Math.max(info.blocksSight ? info.sightHeight : 0, prop, t.steamUntil !== undefined ? 2 : 0);
+  return Math.max(info.blocksSight ? info.sightHeight : 0, t.prop === "door" ? 2 : prop, t.steamUntil !== undefined ? 2 : 0);
 }
 
 export interface GridMap {
@@ -133,13 +136,13 @@ export const manhattan = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y 
  * Builds a map from text rows. Each tile is two characters: terrain letter + height digit.
  * g grass, h tall grass, d dirt, w water, r rock (a pushable rock on dirt; add s, m or l to fix its size, else its
  * place picks one), t tree, i ice, b bridge. Optional extra
- * characters: B barrel or C crate (an object), o oil, s Sap, S a Sap source (a surface). Example row: "g0 g0 d1 r1 g0B d0o g0S".
+ * characters: B barrel, C crate or W wooden door (an object), o oil, s Sap, S a Sap source (a surface). Example row: "g0 g0 d1 r1 g0B d0o g0S".
  * Or a link and its group digit (src/engine/levers.ts): L lever, G closed gate, O open gate, D raised drawbridge
  * (on water), U lowered drawbridge (on a bridge). Example: "d0L1 d0G1 w0D1".
  */
 export function parseMap(id: string, rows: string[]): GridMap {
   const letters: Record<string, Terrain> = { g: "grass", h: "tallgrass", d: "dirt", w: "water", r: "dirt", t: "tree", i: "ice", b: "bridge" };
-  const props: Record<string, Prop> = { B: "barrel", C: "crate" };
+  const props: Record<string, Prop> = { B: "barrel", C: "crate", W: "door" };
   const parsed = rows.map((row, y) =>
     row.trim().split(/\s+/).map((cell, x) => {
       const terrain = letters[cell[0] ?? ""];
@@ -162,7 +165,7 @@ export function parseMap(id: string, rows: string[]): GridMap {
       const prop = isRock ? "rock" : [...extra].map((c) => props[c]).find(Boolean);
       const surface: Surface | undefined = isRock ? undefined : extra.includes("o") ? "oil" : /[sS]/.test(extra) ? "sap" : undefined;
       if (!terrain || !Number.isInteger(h) || h < 0 || h > 3 || (isRock ? !/^[sml]?$/.test(extra)
-        : extra.length > 2 || /[^BCosS]/.test(extra) || (surface && !TERRAIN[terrain].walkable)))
+        : extra.length > 2 || /[^BCWosS]/.test(extra) || (surface && !TERRAIN[terrain].walkable)))
         throw new Error(`map ${id}: bad tile "${cell}" at ${x},${y}`);
       const tile: Tile = { terrain, h };
       if (prop) { tile.prop = prop; tile.propHp = PROP_HP[prop]; }
